@@ -13,7 +13,6 @@ workflows:
       - name: MoltenVK Hazirla
         script: |
           MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
-          echo "Bulunan MoltenVK: $MVK_PATH"
           cp -R "$MVK_PATH" ../MoltenVK.xcframework
 
       - name: Google Drive ISO Indir
@@ -30,8 +29,10 @@ workflows:
             -DMW2_MOLTENVK=../MoltenVK.xcframework \
             -DMW2_ISO_PATH=game.iso \
             -DMW2_TITLE=sp
-          xcodebuild -project build_ios/mw2.xcodeproj \
-            -scheme mw2 \
+          PROJ_FILE=$(find build_ios -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          echo "Bulunan Proje: $PROJ_FILE"
+          xcodebuild -project "$PROJ_FILE" \
+            -alltargets \
             -configuration Release \
             -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO \
@@ -42,7 +43,8 @@ workflows:
       - name: IPA ve Oyun Dosyalarini Paketle
         script: |
           mkdir -p Payload
-          cp -r build_ios/Release-iphoneos/*.app Payload/
+          APP_PATH=$(find build_ios -name "*.app" | head -n 1)
+          cp -r "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
           ./ios/build.sh stage || true
           zip -r MW2-GameData.zip ios-game/game || true
@@ -50,4 +52,5 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
+
 
