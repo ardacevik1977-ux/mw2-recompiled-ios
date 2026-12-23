@@ -7,16 +7,14 @@ workflows:
       - name: Alt Modulleri ve Araclari Kur
         script: |
           git submodule update --init --recursive
-          brew install cmake ninja sdl2
+          brew install cmake ninja sdl2 molten-vk
           pip3 install gdown
 
-      - name: MoltenVK Indir
+      - name: MoltenVK Hazirla
         script: |
-          H="https://github.com"
-          P="/KhronosGroup/MoltenVK/releases/download/v1.2.11/MoltenVK-all.tar"
-          curl -L -o MoltenVK.tar "${H}${P}"
-          tar -xf MoltenVK.tar
-          mv MoltenVK/MoltenVK/MoltenVK.xcframework ../MoltenVK.xcframework
+          MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
+          echo "Bulunan MoltenVK: $MVK_PATH"
+          cp -R "$MVK_PATH" ../MoltenVK.xcframework
 
       - name: Google Drive ISO Indir
         script: |
@@ -52,3 +50,4 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
+
