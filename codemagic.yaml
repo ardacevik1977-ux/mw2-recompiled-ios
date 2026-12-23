@@ -6,6 +6,7 @@ workflows:
     scripts:
       - name: Alt Modulleri ve Araclari Kur
         script: |
+          sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
           brew install cmake ninja sdl2 molten-vk
           pip3 install gdown
@@ -21,11 +22,14 @@ workflows:
 
       - name: Uygulamayi Derle
         script: |
+          export DEVELOPER_DIR=/Applications/Xcode-27.2.app/Contents/Developer
           chmod +x ios/build.sh
           mkdir -p build_ios
           cmake -B build_ios -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+            -DCMAKE_CXX_COMPILER=/Applications/Xcode-27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ \
+            -DCMAKE_C_COMPILER=/Applications/Xcode-27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang \
             -DMW2_MOLTENVK=../MoltenVK.xcframework \
             -DMW2_ISO_PATH=game.iso \
             -DMW2_TITLE=sp
@@ -52,5 +56,3 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
-
-
