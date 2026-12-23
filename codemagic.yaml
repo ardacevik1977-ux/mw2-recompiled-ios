@@ -8,7 +8,7 @@ workflows:
         script: |
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
-          brew install cmake ninja sdl2 molten-vk
+          brew install cmake ninja sdl2 molten-vk llvm
           pip3 install gdown
 
       - name: MoltenVK Hazirla
@@ -50,3 +50,4 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
+
