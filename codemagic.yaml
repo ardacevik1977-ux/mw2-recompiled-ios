@@ -18,7 +18,7 @@ workflows:
 
       - name: Google Drive ISO Indir
         script: |
-          gdown "1fwxjHnzeZmWijnob5YsGj7iIgx0FwNHl" -O game.iso
+          gdown "1VWJJBrLp8RwqzTzl3tCExAlt1G-BBZPX" -O game.iso
 
       - name: Xbox Kodlarini Donustur (Recompile)
         script: |
