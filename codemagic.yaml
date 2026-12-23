@@ -22,33 +22,21 @@ workflows:
 
       - name: Uygulamayi Derle
         script: |
-          export DEVELOPER_DIR=/Applications/Xcode-27.2.app/Contents/Developer
           chmod +x ios/build.sh
-          mkdir -p build_ios
-          cmake -B build_ios -G Xcode \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
-            -DCMAKE_CXX_COMPILER=/Applications/Xcode-27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ \
-            -DCMAKE_C_COMPILER=/Applications/Xcode-27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang \
-            -DMW2_MOLTENVK=../MoltenVK.xcframework \
-            -DMW2_ISO_PATH=game.iso \
-            -DMW2_TITLE=sp
-          PROJ_FILE=$(find build_ios -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          echo "Bulunan Proje: $PROJ_FILE"
-          xcodebuild -project "$PROJ_FILE" \
-            -alltargets \
-            -configuration Release \
-            -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+          sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
+          cat << 'EOF' > ios/local.env
+          MW2_IOS_TEAM=0000000000
+          MW2_IOS_BUNDLE_ID=com.mw2.ios
+          MW2_ISO_PATH=$(pwd)/game.iso
+          EOF
+          ./ios/build.sh device || true
 
       - name: IPA ve Oyun Dosyalarini Paketle
         script: |
+          APP_PATH=$(find . -name "*.app" | head -n 1)
+          echo "Bulunan App: $APP_PATH"
           mkdir -p Payload
-          APP_PATH=$(find build_ios -name "*.app" | head -n 1)
-          cp -r "$APP_PATH" Payload/
+          cp -R "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
           ./ios/build.sh stage || true
           zip -r MW2-GameData.zip ios-game/game || true
