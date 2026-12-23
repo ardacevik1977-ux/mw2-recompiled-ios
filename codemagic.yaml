@@ -12,7 +12,9 @@ workflows:
 
       - name: MoltenVK Indir
         script: |
-          curl -L -o MoltenVK.tar https://github.com
+          H="https://github.com"
+          P="/KhronosGroup/MoltenVK/releases/download/v1.2.11/MoltenVK-all.tar"
+          curl -L -o MoltenVK.tar "${H}${P}"
           tar -xf MoltenVK.tar
           mv MoltenVK/MoltenVK/MoltenVK.xcframework ../MoltenVK.xcframework
 
@@ -50,4 +52,3 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
-
