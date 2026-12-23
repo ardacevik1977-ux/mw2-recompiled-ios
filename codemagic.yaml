@@ -20,16 +20,22 @@ workflows:
         script: |
           gdown "1fwxjHnzeZmWijnob5YsGj7iIgx0FwNHl" -O game.iso
 
-      - name: Uygulamayi Derle
+      - name: Xbox Kodlarini Donustur (Recompile)
         script: |
-          chmod +x ios/build.sh
+          chmod +x build.sh ios/build.sh
+          ISO_FULL_PATH="$(pwd)/game.iso"
+          TITLE=sp VERSION=tu6 ISO="$ISO_FULL_PATH" ./build.sh
+          TITLE=mp VERSION=tu6 ISO="$ISO_FULL_PATH" ./build.sh
+
+      - name: iOS Uygulamasini Derle
+        script: |
           sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
-          cat << 'EOF' > ios/local.env
+          cat << EOF > ios/local.env
           MW2_IOS_TEAM=0000000000
           MW2_IOS_BUNDLE_ID=com.mw2.ios
           MW2_ISO_PATH=$(pwd)/game.iso
           EOF
-          ./ios/build.sh device || true
+          ./ios/build.sh device
 
       - name: IPA ve Oyun Dosyalarini Paketle
         script: |
