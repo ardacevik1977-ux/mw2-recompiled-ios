@@ -1,1 +1,53 @@
+workflows:
+  mw2-ios-build:
+    name: Build MW2 iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    scripts:
+      - name: Alt Modulleri ve Araclari Kur
+        script: |
+          git submodule update --init --recursive
+          brew install cmake ninja sdl2
+          pip3 install gdown
+
+      - name: MoltenVK Indir
+        script: |
+          curl -L -o MoltenVK.tar https://github.com
+          tar -xf MoltenVK.tar
+          mv MoltenVK/MoltenVK/MoltenVK.xcframework ../MoltenVK.xcframework
+
+      - name: Google Drive ISO Indir
+        script: |
+          gdown "1fwxjHnzeZmWijnob5YsGj7iIgx0FwNHl" -O game.iso
+
+      - name: Uygulamayi Derle
+        script: |
+          chmod +x ios/build.sh
+          mkdir -p build_ios
+          cmake -B build_ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+            -DMW2_MOLTENVK=../MoltenVK.xcframework \
+            -DMW2_ISO_PATH=game.iso \
+            -DMW2_TITLE=sp
+          xcodebuild -project build_ios/mw2.xcodeproj \
+            -scheme mw2 \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: IPA ve Oyun Dosyalarini Paketle
+        script: |
+          mkdir -p Payload
+          cp -r build_ios/Release-iphoneos/*.app Payload/
+          zip -r MW2-iOS.ipa Payload
+          ./ios/build.sh stage || true
+          zip -r MW2-GameData.zip ios-game/game || true
+
+    artifacts:
+      - MW2-iOS.ipa
+      - MW2-GameData.zip
 
