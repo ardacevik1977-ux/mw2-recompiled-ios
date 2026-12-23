@@ -16,9 +16,11 @@ workflows:
           MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
           cp -R "$MVK_PATH" ../MoltenVK.xcframework
 
-      - name: Google Drive ISO Indir
+      - name: Google Drive Klasorunden ISO Indir
         script: |
-          gdown "1VWJJBrLp8RwqzTzl3tCExAlt1G-BBZPX" -O game.iso
+          gdown --folder "https://drive.google.com/drive/folders/14VISu-ABQ0P-wOtR8FHbhFpcvTC5Qnm5" -O drive_dl
+          ISO_FILE=$(find drive_dl -name "*.iso" | head -n 1)
+          mv "$ISO_FILE" game.iso
 
       - name: Xbox Kodlarini Donustur (Recompile)
         script: |
