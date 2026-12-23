@@ -24,8 +24,8 @@ workflows:
         script: |
           chmod +x build.sh ios/build.sh
           ISO_FULL_PATH="$(pwd)/game.iso"
-          TITLE=sp VERSION=tu6 ISO="$ISO_FULL_PATH" ./build.sh
-          TITLE=mp VERSION=tu6 ISO="$ISO_FULL_PATH" ./build.sh
+          TITLE=sp ISO="$ISO_FULL_PATH" ./build.sh
+          TITLE=mp ISO="$ISO_FULL_PATH" ./build.sh
 
       - name: iOS Uygulamasini Derle
         script: |
@@ -50,4 +50,3 @@ workflows:
     artifacts:
       - MW2-iOS.ipa
       - MW2-GameData.zip
-
