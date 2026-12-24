@@ -34,10 +34,19 @@ jobs:
       - name: Base XEX ve TU6 Indir
         run: |
           mkdir -p mw2/tu0 tu6_dir
-          AR="archive.org"
-          TU_PATH="download/xbox-360-title-updates/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28Title%20Update%206%29.zip"
-          curl -fL "https://${AR}/${TU_PATH}" -o tu6.zip
-          unzip -q tu6.zip -d tu6_dir
+          XU="xboxunity.net"
+          curl -fL -A "Mozilla/5.0" "http://${XU}/Resources/Lib/TitleUpdate.php?tuid=1408" -o tu6_dir/tu6.bin || true
+          if [ ! -s tu6_dir/tu6.bin ] || [ $(stat -c%s tu6_dir/tu6.bin) -lt 100000 ]; then
+            for id in 1407 1409 1410 1025 1026 2441 2442; do
+              curl -sL -A "Mozilla/5.0" "http://${XU}/Resources/Lib/TitleUpdate.php?tuid=${id}" -o tu6_dir/test.bin
+              if [ $(stat -c%s tu6_dir/test.bin) -gt 500000 ]; then
+                mv tu6_dir/test.bin tu6_dir/tu6.bin
+                break
+              fi
+            done
+          fi
+          ls -lh tu6_dir/
+
           S3="s3-hcm5-r1.longvan.net"
           S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
           curl -fL "https://${S3}/${S3_PATH}" -o game.zip
@@ -50,7 +59,7 @@ jobs:
 
       - name: Xbox Kodlarini Donustur (TU6 Recompile)
         run: |
-          TU_PKG=$(find tu6_dir -type f | head -n 1)
+          TU_PKG="$(pwd)/tu6_dir/tu6.bin"
           chmod +x build.sh
           TITLE=sp VERSION=tu6 TU="$TU_PKG" ./build.sh
           TITLE=mp VERSION=tu6 TU="$TU_PKG" ./build.sh
