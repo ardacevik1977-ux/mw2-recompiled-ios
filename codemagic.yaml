@@ -1,4 +1,3 @@
-```yaml
 workflows:
   mw2-ios-build:
     name: Build MW2 iOS
@@ -7,6 +6,7 @@ workflows:
     scripts:
       - name: Alt Modulleri ve Araclari Kur
         script: |
+          git checkout 5705e4f -- ios/main.m
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
           brew install cmake ninja sdl2 llvm xcodegen
@@ -37,7 +37,22 @@ workflows:
           TITLE=sp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
           TITLE=mp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
 
-      - name: iOS 27 Scene Uyumunu Ekle ve Derle
+      - name: iOS 27 Scene ve Klasor Uyumunu Ekle
+        script: |
+          python3 - << 'PY'
+          with open("ios/main.m", "r") as f:
+              s = f.read()
+          old_doc = "return [folder stringByAppendingPathComponent:name];"
+          new_doc = '[[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];\n  [@"MW2" writeToFile:[folder stringByAppendingPathComponent:@"readme.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];\n  return [folder stringByAppendingPathComponent:name];'
+          s = s.replace(old_doc, new_doc, 1)
+          old_win = "UIView* root = uiWindow.rootViewController.view;"
+          new_win = "if (uiWindow) { for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) { if ([sc isKindOfClass:[UIWindowScene class]]) { uiWindow.windowScene = (UIWindowScene*)sc; break; } } [uiWindow makeKeyAndVisible]; }\n  UIView* root = uiWindow.rootViewController.view;"
+          s = s.replace(old_win, new_win, 1)
+          with open("ios/main.m", "w") as f:
+              f.write(s)
+          PY
+
+      - name: iOS Uygulamasini Derle
         script: |
           cp -R ppc_tu0 ppc
           cp -R ppc_mp_tu0 ppc_mp
