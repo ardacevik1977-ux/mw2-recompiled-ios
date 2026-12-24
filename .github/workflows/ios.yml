@@ -13,11 +13,10 @@ jobs:
       - name: Depoyu Cek
         uses: actions/checkout@v4
 
-      - name: Araclari Kur ve SceneFix.dylib Derle
+      - name: Derle ve IPA Icine Gom
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld python3-pip git unzip zip
-          git clone --depth 1 https://github.com
-          pip3 install --break-system-packages ./pyzule-rw
+          sudo apt-get update && sudo apt-get install -y clang lld python3-pip unzip zip
+          pip3 install --break-system-packages lief
           cat << 'EOF' > fix.c
           typedef void* id;
           typedef void* Class;
@@ -61,10 +60,22 @@ jobs:
           EOF
           clang -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
 
-      - name: IPA Icine Gom
-        run: |
           IPA_FILE=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
-          cyan -i "$IPA_FILE" -o MW2-Ready.ipa -f SceneFix.dylib
+          unzip -q "$IPA_FILE" -d unpacked
+          APP_DIR=$(find unpacked/Payload -maxdepth 1 -name "*.app" | head -n 1)
+          mkdir -p "$APP_DIR/Frameworks"
+          cp SceneFix.dylib "$APP_DIR/Frameworks/SceneFix.dylib"
+
+          python3 - "$APP_DIR/MW2" << 'PY'
+          import lief, sys
+          bin_path = sys.argv[1]
+          fat = lief.MachO.parse(bin_path)
+          for b in fat:
+              b.add_library("@executable_path/Frameworks/SceneFix.dylib")
+          fat.write(bin_path)
+          PY
+
+          cd unpacked && zip -qr ../MW2-Ready.ipa Payload && cd ..
           ls -lh MW2-Ready.ipa
 
       - name: Hazir IPA Yukle
