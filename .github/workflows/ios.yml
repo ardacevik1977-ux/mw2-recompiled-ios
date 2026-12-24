@@ -10,54 +10,43 @@ jobs:
   build-fix:
     runs-on: ubuntu-latest
     steps:
-      - name: LLVM ve iOS SDK Kur
-        run: |
-          sudo apt-get update && sudo apt-get install -y clang lld curl xz-utils
-          mkdir -p sdk && cd sdk
-          curl -fL "https://github.com" -o sdk.tar.xz || \
-          curl -fL "https://github.com" -o sdk.tar.xz
-          tar -xf sdk.tar.xz
+      - name: Clang Kur
+        run: sudo apt-get update && sudo apt-get install -y clang lld
 
       - name: SceneFix.dylib Derle
         run: |
-          SDK_DIR=$(find sdk -maxdepth 1 -name "iPhoneOS*.sdk" | head -n 1)
-          cat << 'EOF' > fix.m
-          #import <UIKit/UIKit.h>
-          #import <objc/runtime.h>
+          cat << 'EOF' > fix.c
+          #include <objc/runtime.h>
+          #include <objc/message.h>
 
-          @implementation UIWindow (MW2SceneFix)
-          + (void)load {
-            Method m1 = class_getInstanceMethod(self, @selector(makeKeyAndVisible));
-            Method m2 = class_getInstanceMethod(self, @selector(mw2_makeKeyAndVisible));
-            if (m1 && m2) method_exchangeImplementations(m1, m2);
-            Method i1 = class_getInstanceMethod(self, @selector(initWithFrame:));
-            Method i2 = class_getInstanceMethod(self, @selector(mw2_initWithFrame:));
-            if (i1 && i2) method_exchangeImplementations(i1, i2);
-          }
-          - (instancetype)mw2_initWithFrame:(CGRect)frame {
-            UIWindow* w = [self mw2_initWithFrame:frame];
-            for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
-              if ([sc isKindOfClass:[UIWindowScene class]]) {
-                w.windowScene = (UIWindowScene*)sc;
-                break;
+          static void (*orig_makeKeyAndVisible)(id, SEL);
+
+          static void hook_makeKeyAndVisible(id self, SEL _cmd) {
+              id app = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
+              id scenes = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("connectedScenes"));
+              id enumerator = ((id (*)(id, SEL))objc_msgSend)(scenes, sel_registerName("objectEnumerator"));
+              id scene;
+              Class wsClass = objc_getClass("UIWindowScene");
+              while ((scene = ((id (*)(id, SEL))objc_msgSend)(enumerator, sel_registerName("nextObject")))) {
+                  if (((BOOL (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
+                      ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("setWindowScene:"), scene);
+                      break;
+                  }
               }
-            }
-            return w;
+              orig_makeKeyAndVisible(self, _cmd);
           }
-          - (void)mw2_makeKeyAndVisible {
-            if (!self.windowScene) {
-              for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
-                if ([sc isKindOfClass:[UIWindowScene class]]) {
-                  self.windowScene = (UIWindowScene*)sc;
-                  break;
-                }
+
+          __attribute__((constructor))
+          static void init_fix(void) {
+              Class winClass = objc_getClass("UIWindow");
+              Method m = class_getInstanceMethod(winClass, sel_registerName("makeKeyAndVisible"));
+              if (m) {
+                  orig_makeKeyAndVisible = (void (*)(id, SEL))method_getImplementation(m);
+                  method_setImplementation(m, (IMP)hook_makeKeyAndVisible);
               }
-            }
-            [self mw2_makeKeyAndVisible];
           }
-          @end
           EOF
-          clang -target arm64-apple-ios14.0 -isysroot "$SDK_DIR" -dynamiclib -fobjc-arc -framework UIKit -framework Foundation fix.m -o SceneFix.dylib -fuse-ld=lld
+          clang -target arm64-apple-ios15.0 -dynamiclib -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
           ls -lh SceneFix.dylib
 
       - name: Dylib Yukle
