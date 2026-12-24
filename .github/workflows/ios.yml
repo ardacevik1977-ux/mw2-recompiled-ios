@@ -19,26 +19,28 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 curl unzip zip python3-pip git
           pip3 install --break-system-packages lief
-          git clone --depth 1 https://github.com ../sdks
+          GH="github.com"
+          SDK_REPO="theos/sdks.git"
+          git clone --depth 1 "https://${GH}/${SDK_REPO}" ../sdks
 
       - name: Resmi MoltenVK-all Indir
         run: |
           mkdir -p ../deps/moltenvk
-          HOST_GH="github.com"
-          PATH_MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
-          curl -fL "https://${HOST_GH}/${PATH_MVK}" -o MoltenVK-all.tar
+          GH="github.com"
+          MVK_PATH="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
+          curl -fL "https://${GH}/${MVK_PATH}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
       - name: Base XEX ve TU6 Indir
         run: |
           mkdir -p mw2/tu0 tu6_dir
-          HOST_AR="archive.org"
-          PATH_TU="download/xbox-360-title-updates/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28Title%20Update%206%29.zip"
-          curl -fL "https://${HOST_AR}/${PATH_TU}" -o tu6.zip
+          AR="archive.org"
+          TU_PATH="download/xbox-360-title-updates/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28Title%20Update%206%29.zip"
+          curl -fL "https://${AR}/${TU_PATH}" -o tu6.zip
           unzip -q tu6.zip -d tu6_dir
-          HOST_S3="s3-hcm5-r1.longvan.net"
-          PATH_S3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
-          curl -fL "https://${HOST_S3}/${PATH_S3}" -o game.zip
+          S3="s3-hcm5-r1.longvan.net"
+          S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+          curl -fL "https://${S3}/${S3_PATH}" -o game.zip
           unzip -q game.zip -d extracted_iso
           ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
           mv "$ISO_FILE" game.iso
