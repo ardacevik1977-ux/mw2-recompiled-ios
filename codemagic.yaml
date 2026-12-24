@@ -41,6 +41,7 @@ workflows:
         script: |
           cp -R ppc_tu0 ppc
           cp -R ppc_mp_tu0 ppc_mp
+          cp -f mw2/tu0/*.xex mw2/
           export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
           sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
           cat << EOF > ios/local.env
@@ -49,7 +50,7 @@ workflows:
           MW2_ISO_PATH=$(pwd)/game.iso
           MW2_MOLTENVK=$MW2_MOLTENVK
           EOF
-          ./ios/build.sh device
+          VERSION=tu0 ./ios/build.sh device
 
       - name: IPA ve Oyun Dosyalarini Paketle
         script: |
@@ -58,7 +59,7 @@ workflows:
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
-          ./ios/build.sh stage || true
+          VERSION=tu0 ./ios/build.sh stage || true
           zip -r MW2-GameData.zip ios-game/game || true
 
     artifacts:
