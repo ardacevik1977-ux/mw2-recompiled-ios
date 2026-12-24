@@ -1,63 +1,173 @@
-name: Build MW2 iOS IPA
+name: Build MW2 iOS
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ios-port
 
 jobs:
-  build:
-    runs-on: macos-15-intel
+  build-ipa:
+    runs-on: macos-15
     steps:
-      - name: Kodu Indir
+      - name: Depoyu Cek
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Gerekli Araclari Kur
+      - name: Araclari Kur
         run: |
-          brew install cmake ninja sdl2
-          pip3 install gdown
+          git checkout 5705e4f -- ios/main.m
+          brew install cmake ninja sdl2 llvm xcodegen
 
-      - name: MoltenVK Indir
+      - name: Resmi MoltenVK-all Indir
         run: |
-          curl -L -o MoltenVK.tar https://github.com
-          tar -xf MoltenVK.tar
-          mv MoltenVK/MoltenVK/MoltenVK.xcframework ../MoltenVK.xcframework
+          mkdir -p ../deps/moltenvk
+          HOST_GH="github.com"
+          PATH_MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
+          curl -fL "https://${HOST_GH}/${PATH_MVK}" -o MoltenVK-all.tar
+          tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-      - name: Google Drive ISO Indir
+      - name: Oyun ZIP Indir ve ISO Cikar
         run: |
-          gdown "1fwxjHnzeZmWijnob5YsGj7iIgx0FwNHl" -O game.iso
+          HOST_S3="s3-hcm5-r1.longvan.net"
+          PATH_S3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+          curl -fL "https://${HOST_S3}/${PATH_S3}" -o game.zip
+          unzip -q game.zip -d extracted_iso
+          ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
+          mv "$ISO_FILE" game.iso
+          rm -rf game.zip extracted_iso
 
-      - name: Uygulamayi Derle
+      - name: Xbox Kodlarini Donustur (Recompile)
         run: |
-          chmod +x ios/build.sh
-          mkdir -p build_ios
-          cmake -B build_ios -G Xcode \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
-            -DMW2_MOLTENVK=../MoltenVK.xcframework \
-            -DMW2_ISO_PATH=game.iso \
-            -DMW2_TITLE=sp
-          xcodebuild -project build_ios/mw2.xcodeproj \
-            -scheme mw2 \
-            -configuration Release \
-            -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+          chmod +x build.sh ios/build.sh
+          export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
+          ISO_FULL_PATH="$(pwd)/game.iso"
+          TITLE=sp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
+          TITLE=mp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
 
-      - name: IPA ve Oyun Dosyalarini Paketle
+      - name: iOS 27 Tum Pencereleri Ekrana Bagla
         run: |
+          python3 - << 'PY'
+          with open("ios/main.m", "r") as f:
+              s = f.read()
+
+          hook = '''#import <objc/runtime.h>
+          @implementation UIWindow (MW2SceneFix)
+          + (void)load {
+            Method m1 = class_getInstanceMethod(self, @selector(makeKeyAndVisible));
+            Method m2 = class_getInstanceMethod(self, @selector(mw2_makeKeyAndVisible));
+            if (m1 && m2) method_exchangeImplementations(m1, m2);
+            Method i1 = class_getInstanceMethod(self, @selector(initWithFrame:));
+            Method i2 = class_getInstanceMethod(self, @selector(mw2_initWithFrame:));
+            if (i1 && i2) method_exchangeImplementations(i1, i2);
+          }
+          - (instancetype)mw2_initWithFrame:(CGRect)frame {
+            UIWindow* w = [self mw2_initWithFrame:frame];
+            for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
+              if ([sc isKindOfClass:[UIWindowScene class]]) {
+                w.windowScene = (UIWindowScene*)sc;
+                break;
+              }
+            }
+            return w;
+          }
+          - (void)mw2_makeKeyAndVisible {
+            if (!self.windowScene) {
+              for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]]) {
+                  self.windowScene = (UIWindowScene*)sc;
+                  break;
+                }
+              }
+            }
+            [self mw2_makeKeyAndVisible];
+          }
+          @end
+          int main(int argc, char* argv[]) {'''
+
+          s = s.replace("int main(int argc, char* argv[]) {", hook, 1)
+
+          old_doc = "return [folder stringByAppendingPathComponent:name];"
+          new_doc = '''NSFileManager* fm = [NSFileManager defaultManager];
+            [fm createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+            [@"MW2" writeToFile:[folder stringByAppendingPathComponent:@"readme.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            NSString* tu0Dir = [folder stringByAppendingPathComponent:@"tu0"];
+            [fm createDirectoryAtPath:tu0Dir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString* gameDir = [folder stringByAppendingPathComponent:@"game"];
+            NSString* tu0Game = [tu0Dir stringByAppendingPathComponent:@"game"];
+            if ([fm fileExistsAtPath:gameDir] && ![fm fileExistsAtPath:tu0Game]) {
+              [fm createSymbolicLinkAtPath:tu0Game withDestinationPath:gameDir error:nil];
+            }
+            return [folder stringByAppendingPathComponent:name];'''
+          s = s.replace(old_doc, new_doc, 1)
+
+          old_win = "UIView* root = uiWindow.rootViewController.view;"
+          new_win = '''if (uiWindow) {
+              for (int i = 0; i < 40 && UIApplication.sharedApplication.connectedScenes.count == 0; i++) {
+                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]];
+              }
+              for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]]) {
+                  uiWindow.windowScene = (UIWindowScene*)sc;
+                  break;
+                }
+              }
+              if (!uiWindow.rootViewController) {
+                uiWindow.rootViewController = [[UIViewController alloc] init];
+              }
+              [uiWindow makeKeyAndVisible];
+            }
+            UIView* root = uiWindow.rootViewController.view;'''
+          s = s.replace(old_win, new_win, 1)
+
+          with open("ios/main.m", "w") as f:
+              f.write(s)
+          PY
+
+      - name: iOS Uygulamasini Derle
+        run: |
+          cp -R ppc_tu0 ppc
+          cp -R ppc_mp_tu0 ppc_mp
+          cp -f mw2/tu0/*.xex mw2/
+          export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
+          sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
+          cat << EOF > ios/local.env
+          MW2_IOS_TEAM=0000000000
+          MW2_IOS_BUNDLE_ID=com.mw2.ios
+          MW2_ISO_PATH=$(pwd)/game.iso
+          MW2_MOLTENVK=$MW2_MOLTENVK
+          EOF
+          VERSION=tu0 ./ios/build.sh device
+
+      - name: Gercek MW2 IPA Paketle
+        run: |
+          APP_PATH=$(find build-ios-derived -name "MW2.app" | head -n 1)
+          echo "Secilen Gercek App: $APP_PATH"
+          python3 - "$APP_PATH/Info.plist" << 'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, "rb") as f:
+              d = plistlib.load(f)
+          d["UIApplicationSceneManifest"] = {
+              "UIApplicationSupportsMultipleScenes": False,
+              "UISceneConfigurations": {
+                  "UIWindowSceneSessionRoleApplication": [
+                      {"UISceneConfigurationName": "Default Configuration"}
+                  ]
+              }
+          }
+          d["UIFileSharingEnabled"] = True
+          d["LSSupportsOpeningDocumentsInPlace"] = True
+          with open(p, "wb") as f:
+              plistlib.dump(d, f)
+          PY
           mkdir -p Payload
-          cp -r build_ios/Release-iphoneos/*.app Payload/
+          cp -R "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
-          ./ios/build.sh stage || true
-          zip -r MW2-GameData.zip ios-game/game || true
 
-      - name: Ciktilari Yukle
+      - name: IPA Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: MW2-iOS-Paket
-          path: |
-            MW2-iOS.ipa
-            MW2-GameData.zip
+          name: MW2-iOS
+          path: MW2-iOS.ipa
