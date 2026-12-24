@@ -8,20 +8,22 @@ workflows:
         script: |
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
-          brew install cmake ninja sdl2 llvm gh
+          brew install cmake ninja sdl2 llvm
 
       - name: Resmi MoltenVK-all Indir
         script: |
           mkdir -p ../deps/moltenvk
-          gh release download --repo KhronosGroup/MoltenVK --pattern "MoltenVK-all.tar*" -D .
-          tar -xf MoltenVK-all.tar* -C ../deps/moltenvk
+          HOST_GH="github.com"
+          PATH_MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
+          curl -fL "https://${HOST_GH}/${PATH_MVK}" -o MoltenVK-all.tar
+          tar -xf MoltenVK-all.tar -C ../deps/moltenvk
           ls -la ../deps/moltenvk/MoltenVK/MoltenVK
 
       - name: Oyun ZIP Indir ve ISO Cikar
         script: |
           HOST_S3="s3-hcm5-r1.longvan.net"
           PATH_S3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
-          curl -L "https://${HOST_S3}/${PATH_S3}" -o game.zip
+          curl -fL "https://${HOST_S3}/${PATH_S3}" -o game.zip
           unzip -q game.zip -d extracted_iso
           ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
           mv "$ISO_FILE" game.iso
