@@ -15,20 +15,50 @@ workflows:
           MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
           cp -R "$MVK_PATH" ../MoltenVK.xcframework
 
-      - name: Oyun ZIP Indir ve ISO Cikar
+      - name: Oyun ZIP ve TU6 Guncellemesini Indir
         script: |
-          curl -L "https://s3-hcm5-r1.longvan.net/xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip" -o game.zip
+          HOST_S3="s3-hcm5-r1.longvan.net"
+          PATH_S3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+          curl -L "https://${HOST_S3}/${PATH_S3}" -o game.zip
           unzip -q game.zip -d extracted_iso
           ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
           mv "$ISO_FILE" game.iso
           rm -rf game.zip extracted_iso
 
+          python3 - << 'PY'
+          import urllib.request, json
+          host = "xboxunity.net"
+          api_url = f"http://{host}/Resources/Lib/TitleList.php?search=41560817"
+          req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+          data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+          tuids = []
+          for m in data.get("MediaIDS", []):
+              for u in m.get("Updates", []):
+                  if str(u.get("Version")) == "6":
+                      tuids.append((m.get("MediaID", ""), u["TitleUpdateID"]))
+          print("Bulunan TU6 kayitlari:", tuids)
+          for idx, (mid, tid) in enumerate(tuids):
+              dl_url = f"http://{host}/Resources/Lib/TitleUpdate.php?tuid={tid}"
+              r = urllib.request.Request(dl_url, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(r, timeout=60) as resp:
+                  cd = resp.headers.get("Content-Disposition", "")
+                  content = resp.read()
+                  print(f"Indirildi tuid={tid} media={mid} len={len(content)} cd={cd}")
+                  with open(f"tu6_{idx}.bin", "wb") as f:
+                      f.write(content)
+                  if "TU_10LC20N" in cd or idx == 0:
+                      with open("tu6.bin", "wb") as f:
+                          f.write(content)
+          PY
+          ls -lh tu6*.bin
+
       - name: Xbox Kodlarini Donustur (Recompile)
         script: |
           chmod +x build.sh ios/build.sh
           ISO_FULL_PATH="$(pwd)/game.iso"
-          TITLE=sp ISO="$ISO_FULL_PATH" ./build.sh
-          TITLE=mp ISO="$ISO_FULL_PATH" ./build.sh
+          TU_FULL_PATH="$(pwd)/tu6.bin"
+          TITLE=sp VERSION=tu6 ISO="$ISO_FULL_PATH" TU="$TU_FULL_PATH" ./build.sh
+          TITLE=mp VERSION=tu6 ISO="$ISO_FULL_PATH" TU="$TU_FULL_PATH" ./build.sh
 
       - name: iOS Uygulamasini Derle
         script: |
