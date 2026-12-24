@@ -56,7 +56,7 @@ jobs:
               }
           }
           EOF
-          clang -target arm64-apple-ios15.0 -dynamiclib -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
+          clang -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
           ls -lh SceneFix.dylib
 
       - name: Dylib Yukle
@@ -64,4 +64,3 @@ jobs:
         with:
           name: SceneFix-Dylib
           path: SceneFix.dylib
-
