@@ -13,6 +13,8 @@ workflows:
       - name: MoltenVK Hazirla
         script: |
           MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
+          mkdir -p ../deps/moltenvk/MoltenVK/MoltenVK
+          cp -R "$MVK_PATH" ../deps/moltenvk/MoltenVK/MoltenVK/
           cp -R "$MVK_PATH" ../MoltenVK.xcframework
 
       - name: Oyun ZIP Indir ve ISO Cikar
@@ -28,17 +30,20 @@ workflows:
       - name: Xbox Kodlarini Donustur (Recompile)
         script: |
           chmod +x build.sh ios/build.sh
+          export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
           ISO_FULL_PATH="$(pwd)/game.iso"
           TITLE=sp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
           TITLE=mp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
 
       - name: iOS Uygulamasini Derle
         script: |
+          export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
           sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
           cat << EOF > ios/local.env
           MW2_IOS_TEAM=0000000000
           MW2_IOS_BUNDLE_ID=com.mw2.ios
           MW2_ISO_PATH=$(pwd)/game.iso
+          MW2_MOLTENVK=$MW2_MOLTENVK
           EOF
           ./ios/build.sh device
 
