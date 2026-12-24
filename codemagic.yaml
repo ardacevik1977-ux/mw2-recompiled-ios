@@ -17,7 +17,6 @@ workflows:
           PATH_MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
           curl -fL "https://${HOST_GH}/${PATH_MVK}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
-          ls -la ../deps/moltenvk/MoltenVK/MoltenVK
 
       - name: Oyun ZIP Indir ve ISO Cikar
         script: |
@@ -37,7 +36,7 @@ workflows:
           TITLE=sp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
           TITLE=mp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
 
-      - name: iOS Uygulamasini Derle
+      - name: iOS 27 Scene Uyumunu Ekle ve Derle
         script: |
           cp -R ppc_tu0 ppc
           cp -R ppc_mp_tu0 ppc_mp
@@ -52,16 +51,21 @@ workflows:
           EOF
           VERSION=tu0 ./ios/build.sh device
 
-      - name: IPA ve Oyun Dosyalarini Paketle
+      - name: Gercek MW2 IPA Paketle
         script: |
-          APP_PATH=$(find . -name "*.app" | head -n 1)
-          echo "Bulunan App: $APP_PATH"
+          APP_PATH=$(find ios -name "*.app" -path "*Release-iphoneos*" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find . -name "*.app" -exec du -sk {} + | sort -rn | head -n 1 | cut -f2)
+          fi
+          echo "Secilen Gercek App: $APP_PATH"
+          PLIST="$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" || true
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
-          VERSION=tu0 ./ios/build.sh stage || true
-          zip -r MW2-GameData.zip ios-game/game || true
 
     artifacts:
       - MW2-iOS.ipa
-      - MW2-GameData.zip
