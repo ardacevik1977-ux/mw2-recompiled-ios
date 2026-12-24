@@ -1,4 +1,4 @@
-name: Build SceneFix Dylib
+name: Inject SceneFix to IPA
 
 on:
   workflow_dispatch:
@@ -7,14 +7,16 @@ on:
       - ios-port
 
 jobs:
-  build-fix:
+  inject-ipa:
     runs-on: ubuntu-latest
     steps:
-      - name: Clang Kur
-        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
 
-      - name: SceneFix.dylib Derle
+      - name: Araclari Kur ve SceneFix.dylib Derle
         run: |
+          sudo apt-get update && sudo apt-get install -y clang lld python3-pip unzip zip
+          pip3 install --break-system-packages https://github.com
           cat << 'EOF' > fix.c
           typedef void* id;
           typedef void* Class;
@@ -57,10 +59,15 @@ jobs:
           }
           EOF
           clang -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
-          ls -lh SceneFix.dylib
 
-      - name: Dylib Yukle
+      - name: IPA Icine Gom
+        run: |
+          IPA_FILE=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
+          cyan -i "$IPA_FILE" -o MW2-Ready.ipa -f SceneFix.dylib
+          ls -lh MW2-Ready.ipa
+
+      - name: Hazir IPA Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: SceneFix-Dylib
-          path: SceneFix.dylib
+          name: MW2-Ready
+          path: MW2-Ready.ipa
