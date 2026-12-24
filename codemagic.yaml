@@ -37,17 +37,45 @@ workflows:
           TITLE=sp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
           TITLE=mp VERSION=tu0 ISO="$ISO_FULL_PATH" ./build.sh
 
-      - name: iOS 27 Scene ve Klasor Uyumunu Ekle
+      - name: iOS 27 Scene ve Klasor Uyumunu Kesinlestir
         script: |
           python3 - << 'PY'
           with open("ios/main.m", "r") as f:
               s = f.read()
+
           old_doc = "return [folder stringByAppendingPathComponent:name];"
-          new_doc = '[[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];\n  [@"MW2" writeToFile:[folder stringByAppendingPathComponent:@"readme.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];\n  return [folder stringByAppendingPathComponent:name];'
+          new_doc = '''NSFileManager* fm = [NSFileManager defaultManager];
+            [fm createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+            [@"MW2" writeToFile:[folder stringByAppendingPathComponent:@"readme.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            NSString* tu0Dir = [folder stringByAppendingPathComponent:@"tu0"];
+            [fm createDirectoryAtPath:tu0Dir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString* gameDir = [folder stringByAppendingPathComponent:@"game"];
+            NSString* tu0Game = [tu0Dir stringByAppendingPathComponent:@"game"];
+            if ([fm fileExistsAtPath:gameDir] && ![fm fileExistsAtPath:tu0Game]) {
+              [fm createSymbolicLinkAtPath:tu0Game withDestinationPath:gameDir error:nil];
+            }
+            return [folder stringByAppendingPathComponent:name];'''
           s = s.replace(old_doc, new_doc, 1)
+
           old_win = "UIView* root = uiWindow.rootViewController.view;"
-          new_win = "if (uiWindow) { for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) { if ([sc isKindOfClass:[UIWindowScene class]]) { uiWindow.windowScene = (UIWindowScene*)sc; break; } } [uiWindow makeKeyAndVisible]; }\n  UIView* root = uiWindow.rootViewController.view;"
+          new_win = '''if (uiWindow) {
+              for (int i = 0; i < 40 && UIApplication.sharedApplication.connectedScenes.count == 0; i++) {
+                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]];
+              }
+              for (UIScene* sc in UIApplication.sharedApplication.connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]]) {
+                  uiWindow.windowScene = (UIWindowScene*)sc;
+                  break;
+                }
+              }
+              if (!uiWindow.rootViewController) {
+                uiWindow.rootViewController = [[UIViewController alloc] init];
+              }
+              [uiWindow makeKeyAndVisible];
+            }
+            UIView* root = uiWindow.rootViewController.view;'''
           s = s.replace(old_win, new_win, 1)
+
           with open("ios/main.m", "w") as f:
               f.write(s)
           PY
