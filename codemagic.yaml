@@ -1,3 +1,4 @@
+```yaml
 workflows:
   mw2-ios-build:
     name: Build MW2 iOS
@@ -53,16 +54,26 @@ workflows:
 
       - name: Gercek MW2 IPA Paketle
         script: |
-          APP_PATH=$(find ios -name "*.app" -path "*Release-iphoneos*" | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            APP_PATH=$(find . -name "*.app" -exec du -sk {} + | sort -rn | head -n 1 | cut -f2)
-          fi
+          APP_PATH=$(find build-ios-derived -name "MW2.app" | head -n 1)
           echo "Secilen Gercek App: $APP_PATH"
-          PLIST="$APP_PATH/Info.plist"
-          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" || true
+          python3 - "$APP_PATH/Info.plist" << 'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, "rb") as f:
+              d = plistlib.load(f)
+          d["UIApplicationSceneManifest"] = {
+              "UIApplicationSupportsMultipleScenes": False,
+              "UISceneConfigurations": {
+                  "UIWindowSceneSessionRoleApplication": [
+                      {"UISceneConfigurationName": "Default Configuration"}
+                  ]
+              }
+          }
+          d["UIFileSharingEnabled"] = True
+          d["LSSupportsOpeningDocumentsInPlace"] = True
+          with open(p, "wb") as f:
+              plistlib.dump(d, f)
+          PY
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -r MW2-iOS.ipa Payload
