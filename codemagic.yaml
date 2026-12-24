@@ -8,7 +8,7 @@ workflows:
         script: |
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
-          brew install cmake ninja sdl2 llvm
+          brew install cmake ninja sdl2 llvm xcodegen
 
       - name: Resmi MoltenVK-all Indir
         script: |
