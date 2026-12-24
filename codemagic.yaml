@@ -39,6 +39,8 @@ workflows:
 
       - name: iOS Uygulamasini Derle
         script: |
+          cp -R ppc_tu0 ppc
+          cp -R ppc_mp_tu0 ppc_mp
           export MW2_MOLTENVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
           sed -i '' 's/xcodebuild /xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" /g' ios/build.sh
           cat << EOF > ios/local.env
