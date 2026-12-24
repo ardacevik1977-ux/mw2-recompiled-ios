@@ -1,4 +1,4 @@
-name: Inject SceneFix to IPA
+name: Build MW2 TU6 Linux
 
 on:
   workflow_dispatch:
@@ -7,79 +7,100 @@ on:
       - ios-port
 
 jobs:
-  inject-ipa:
+  build-tu6:
     runs-on: ubuntu-latest
     steps:
       - name: Depoyu Cek
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Derle ve IPA Icine Gom
+      - name: Araclari ve iOS SDK Kur
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld python3-pip unzip zip
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 curl unzip zip python3-pip git
           pip3 install --break-system-packages lief
-          cat << 'EOF' > fix.c
-          typedef void* id;
-          typedef void* Class;
-          typedef void* SEL;
-          typedef void* Method;
-          typedef void* IMP;
+          git clone --depth 1 https://github.com ../sdks
 
-          extern Class objc_getClass(const char *name);
-          extern SEL sel_registerName(const char *str);
-          extern Method class_getInstanceMethod(Class cls, SEL name);
-          extern IMP method_getImplementation(Method m);
-          extern IMP method_setImplementation(Method m, IMP imp);
-          extern void objc_msgSend(void);
+      - name: Resmi MoltenVK-all Indir
+        run: |
+          mkdir -p ../deps/moltenvk
+          HOST_GH="github.com"
+          PATH_MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
+          curl -fL "https://${HOST_GH}/${PATH_MVK}" -o MoltenVK-all.tar
+          tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-          static void (*orig_makeKeyAndVisible)(id, SEL);
+      - name: Base XEX ve TU6 Indir
+        run: |
+          mkdir -p mw2/tu0 tu6_dir
+          HOST_AR="archive.org"
+          PATH_TU="download/xbox-360-title-updates/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28Title%20Update%206%29.zip"
+          curl -fL "https://${HOST_AR}/${PATH_TU}" -o tu6.zip
+          unzip -q tu6.zip -d tu6_dir
+          HOST_S3="s3-hcm5-r1.longvan.net"
+          PATH_S3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+          curl -fL "https://${HOST_S3}/${PATH_S3}" -o game.zip
+          unzip -q game.zip -d extracted_iso
+          ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
+          mv "$ISO_FILE" game.iso
+          rm -rf game.zip extracted_iso
+          python3 tools/xdvdfs.py game.iso mw2/tu0 default.xex default_mp.xex
+          rm -f game.iso
 
-          static void hook_makeKeyAndVisible(id self, SEL _cmd) {
-              id app = ((id (*)(id, SEL))objc_msgSend)(objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
-              id scenes = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("connectedScenes"));
-              id enumerator = ((id (*)(id, SEL))objc_msgSend)(scenes, sel_registerName("objectEnumerator"));
-              id scene;
-              Class wsClass = objc_getClass("UIWindowScene");
-              while ((scene = ((id (*)(id, SEL))objc_msgSend)(enumerator, sel_registerName("nextObject")))) {
-                  if (((_Bool (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
-                      ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("setWindowScene:"), scene);
-                      break;
-                  }
-              }
-              orig_makeKeyAndVisible(self, _cmd);
-          }
+      - name: Xbox Kodlarini Donustur (TU6 Recompile)
+        run: |
+          TU_PKG=$(find tu6_dir -type f | head -n 1)
+          chmod +x build.sh
+          TITLE=sp VERSION=tu6 TU="$TU_PKG" ./build.sh
+          TITLE=mp VERSION=tu6 TU="$TU_PKG" ./build.sh
 
-          __attribute__((constructor))
-          static void init_fix(void) {
-              Class winClass = objc_getClass("UIWindow");
-              Method m = class_getInstanceMethod(winClass, sel_registerName("makeKeyAndVisible"));
-              if (m) {
-                  orig_makeKeyAndVisible = (void (*)(id, SEL))method_getImplementation(m);
-                  method_setImplementation(m, (IMP)hook_makeKeyAndVisible);
-              }
-          }
-          EOF
-          clang -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o SceneFix.dylib -fuse-ld=lld
-
-          IPA_FILE=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
-          unzip -q "$IPA_FILE" -d unpacked
+      - name: Mevcut IPA Icindeki Motoru TU6 Ile Guncelle
+        run: |
+          SDK_DIR=$(find ../sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          MVK_DIR="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
+          OLD_IPA=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
+          unzip -q "$OLD_IPA" -d unpacked
           APP_DIR=$(find unpacked/Payload -maxdepth 1 -name "*.app" | head -n 1)
-          mkdir -p "$APP_DIR/Frameworks"
-          cp SceneFix.dylib "$APP_DIR/Frameworks/SceneFix.dylib"
 
-          python3 - "$APP_DIR/MW2" << 'PY'
-          import lief, sys
-          bin_path = sys.argv[1]
-          fat = lief.MachO.parse(bin_path)
-          for b in fat:
-              b.add_library("@executable_path/Frameworks/SceneFix.dylib")
-          fat.write(bin_path)
-          PY
+          for t in sp mp; do
+            NAME="MW2${t^^}"
+            BUILD="build-ios-$t"
+            cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_OSX_SYSROOT="$SDK_DIR" \
+              -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+              -DCMAKE_C_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
+              -DCMAKE_CXX_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
+              -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
+              -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" \
+              -DMW2_TITLE=$t -DMW2_VERSION=tu6 -DMW2_ONLINE=lan -DMW2_DIAGNOSTICS=OFF \
+              -DMW2_MOLTENVK="$MVK_DIR" \
+              -DFETCHCONTENT_SOURCE_DIR_SDL3="$(pwd)/build/_deps/sdl3-src" \
+              -DFETCHCONTENT_SOURCE_DIR_FFMPEG_XMA="$(pwd)/build/_deps/ffmpeg_xma-src" \
+              -DFETCHCONTENT_SOURCE_DIR_IMGUI="$(pwd)/build/_deps/imgui-src"
+            cmake --build "$BUILD" --target mw2_ios -j$(nproc)
+            ARCHIVES=$(grep -v "libSDL3.a" "$BUILD/ios/archives.txt" | tr '\n' ' ')
+            clang++-18 -target arm64-apple-ios18.0 -isysroot "$SDK_DIR" -fuse-ld=lld -dynamiclib \
+              -o "$APP_DIR/Frameworks/$NAME.framework/$NAME" \
+              -install_name "@rpath/$NAME.framework/$NAME" -Wl,-rpath,@loader_path/.. \
+              -Wl,-u,_mw2_ios_run -Wl,-exported_symbol,_mw2_ios_run \
+              -Wl,-exported_symbol,_vkGetInstanceProcAddr -Wl,-dead_strip \
+              $ARCHIVES -F "$APP_DIR/Frameworks" -framework SDL3 -liconv \
+              -framework AudioToolbox -framework AVFoundation -framework AVFAudio \
+              -framework CoreAudio -framework CoreBluetooth -framework CoreFoundation \
+              -framework CoreGraphics -framework CoreHaptics -framework CoreMedia \
+              -framework CoreMotion -framework CoreVideo -framework Foundation \
+              -framework GameController -framework IOSurface -framework Metal \
+              -framework QuartzCore -framework UIKit -framework UniformTypeIdentifiers
+          done
 
-          cd unpacked && zip -qr ../MW2-Ready.ipa Payload && cd ..
-          ls -lh MW2-Ready.ipa
+          cd unpacked && zip -qr ../MW2-TU6.ipa Payload && cd ..
+          mkdir -p tu6_patch
+          cp -f mw2/default.xex mw2/default_mp.xex mw2/update/*.ff tu6_patch/
+          zip -r TU6-Patch.zip tu6_patch
 
-      - name: Hazir IPA Yukle
+      - name: Dosyalari Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: MW2-Ready
-          path: MW2-Ready.ipa
+          name: MW2-TU6-Paket
+          path: |
+            MW2-TU6.ipa
+            TU6-Patch.zip
