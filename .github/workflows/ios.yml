@@ -16,19 +16,29 @@ jobs:
       - name: SceneFix.dylib Derle
         run: |
           cat << 'EOF' > fix.c
-          #include <objc/runtime.h>
-          #include <objc/message.h>
+          typedef void* id;
+          typedef void* Class;
+          typedef void* SEL;
+          typedef void* Method;
+          typedef void* IMP;
+
+          extern Class objc_getClass(const char *name);
+          extern SEL sel_registerName(const char *str);
+          extern Method class_getInstanceMethod(Class cls, SEL name);
+          extern IMP method_getImplementation(Method m);
+          extern IMP method_setImplementation(Method m, IMP imp);
+          extern void objc_msgSend(void);
 
           static void (*orig_makeKeyAndVisible)(id, SEL);
 
           static void hook_makeKeyAndVisible(id self, SEL _cmd) {
-              id app = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
+              id app = ((id (*)(id, SEL))objc_msgSend)(objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
               id scenes = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("connectedScenes"));
               id enumerator = ((id (*)(id, SEL))objc_msgSend)(scenes, sel_registerName("objectEnumerator"));
               id scene;
               Class wsClass = objc_getClass("UIWindowScene");
               while ((scene = ((id (*)(id, SEL))objc_msgSend)(enumerator, sel_registerName("nextObject")))) {
-                  if (((BOOL (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
+                  if (((_Bool (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
                       ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("setWindowScene:"), scene);
                       break;
                   }
@@ -54,3 +64,4 @@ jobs:
         with:
           name: SceneFix-Dylib
           path: SceneFix.dylib
+
