@@ -8,21 +8,13 @@ workflows:
         script: |
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
-          brew install cmake ninja sdl2 llvm
+          brew install cmake ninja sdl2 llvm gh
 
-      - name: Resmi MoltenVK-all Indir (iOS + macOS)
+      - name: Resmi MoltenVK-all Indir
         script: |
-          python3 - << 'PY'
-          import urllib.request, json
-          api = "https://github.com"
-          req = urllib.request.Request(api, headers={"User-Agent": "Mozilla/5.0"})
-          data = json.loads(urllib.request.urlopen(req).read().decode())
-          tar_url = [a["browser_download_url"] for a in data["assets"] if a["name"].endswith(".tar") or a["name"].endswith(".tar.gz")][0]
-          print("Indiriliyor:", tar_url)
-          urllib.request.urlretrieve(tar_url, "MoltenVK-all.tar")
-          PY
           mkdir -p ../deps/moltenvk
-          tar -xf MoltenVK-all.tar -C ../deps/moltenvk
+          gh release download --repo KhronosGroup/MoltenVK --pattern "MoltenVK-all.tar*" -D .
+          tar -xf MoltenVK-all.tar* -C ../deps/moltenvk
           ls -la ../deps/moltenvk/MoltenVK/MoltenVK
 
       - name: Oyun ZIP Indir ve ISO Cikar
