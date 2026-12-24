@@ -8,14 +8,22 @@ workflows:
         script: |
           sudo xcode-select -s /Applications/Xcode-27.2.app/Contents/Developer
           git submodule update --init --recursive
-          brew install cmake ninja sdl2 molten-vk llvm
+          brew install cmake ninja sdl2 llvm
 
-      - name: MoltenVK Hazirla
+      - name: Resmi MoltenVK-all Indir (iOS + macOS)
         script: |
-          MVK_PATH=$(find /opt/homebrew/Cellar/molten-vk -name "MoltenVK.xcframework" | head -n 1)
-          mkdir -p ../deps/moltenvk/MoltenVK/MoltenVK
-          cp -R "$MVK_PATH" ../deps/moltenvk/MoltenVK/MoltenVK/
-          cp -R "$MVK_PATH" ../MoltenVK.xcframework
+          python3 - << 'PY'
+          import urllib.request, json
+          api = "https://github.com"
+          req = urllib.request.Request(api, headers={"User-Agent": "Mozilla/5.0"})
+          data = json.loads(urllib.request.urlopen(req).read().decode())
+          tar_url = [a["browser_download_url"] for a in data["assets"] if a["name"].endswith(".tar") or a["name"].endswith(".tar.gz")][0]
+          print("Indiriliyor:", tar_url)
+          urllib.request.urlretrieve(tar_url, "MoltenVK-all.tar")
+          PY
+          mkdir -p ../deps/moltenvk
+          tar -xf MoltenVK-all.tar -C ../deps/moltenvk
+          ls -la ../deps/moltenvk/MoltenVK/MoltenVK
 
       - name: Oyun ZIP Indir ve ISO Cikar
         script: |
