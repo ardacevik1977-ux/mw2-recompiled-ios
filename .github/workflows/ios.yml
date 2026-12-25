@@ -31,21 +31,42 @@ jobs:
           curl -fL "https://${GH}/${MVK_PATH}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-      - name: Base XEX ve TU6 Indir
+      - name: Base XEX ve Gercek TU6 Indir
         run: |
           mkdir -p mw2/tu0 tu6_dir
-          XU="xboxunity.net"
-          curl -fL -A "Mozilla/5.0" "http://${XU}/Resources/Lib/TitleUpdate.php?tuid=1408" -o tu6_dir/tu6.bin || true
-          if [ ! -s tu6_dir/tu6.bin ] || [ $(stat -c%s tu6_dir/tu6.bin) -lt 100000 ]; then
-            for id in 1407 1409 1410 1025 1026 2441 2442; do
-              curl -sL -A "Mozilla/5.0" "http://${XU}/Resources/Lib/TitleUpdate.php?tuid=${id}" -o tu6_dir/test.bin
-              if [ $(stat -c%s tu6_dir/test.bin) -gt 500000 ]; then
-                mv tu6_dir/test.bin tu6_dir/tu6.bin
-                break
-              fi
-            done
-          fi
-          ls -lh tu6_dir/
+          python3 - << 'PY'
+          import urllib.request, json, sys
+          xu = "xboxunity.net"
+          req = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleList.php?search=41560817", headers={"User-Agent": "Mozilla/5.0"})
+          raw = urllib.request.urlopen(req, timeout=30).read().decode()
+          data = json.loads(raw)
+          items = data.get("Items", data) if isinstance(data, dict) else data
+          tid = None
+          for item in items:
+              if str(item.get("TitleID", "")).upper() == "41560817":
+                  for m in item.get("MediaIDS", []):
+                      for u in m.get("Updates", []):
+                          if str(u.get("Version")) == "6":
+                              tid = u["TitleUpdateID"]
+                              break
+          if not tid:
+              req2 = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdateInfo.php?titleid=41560817", headers={"User-Agent": "Mozilla/5.0"})
+              d2 = json.loads(urllib.request.urlopen(req2, timeout=30).read().decode())
+              for m in d2.get("MediaIDS", []):
+                  for u in m.get("Updates", []):
+                      if str(u.get("Version")) == "6":
+                          tid = u["TitleUpdateID"]
+                          break
+          print("Bulunan Gercek TU6 ID:", tid)
+          if not tid:
+              sys.exit(1)
+          dl = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdate.php?tuid={tid}", headers={"User-Agent": "Mozilla/5.0"})
+          content = urllib.request.urlopen(dl, timeout=60).read()
+          with open("tu6_dir/tu6.bin", "wb") as f:
+              f.write(content)
+          print("TU6 indirildi, boyut:", len(content))
+          PY
+          ls -lh tu6_dir/tu6.bin
 
           S3="s3-hcm5-r1.longvan.net"
           S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
