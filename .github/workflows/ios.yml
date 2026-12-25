@@ -17,7 +17,11 @@ jobs:
 
       - name: Araclari ve iOS SDK Kur
         run: |
-          sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 curl unzip zip python3-pip git libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libvulkan-dev pkg-config
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 llvm-18 curl unzip zip python3-pip git libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libvulkan-dev pkg-config
+          sudo ln -sf /usr/bin/llvm-install-name-tool-18 /usr/local/bin/install_name_tool
+          sudo ln -sf /usr/bin/llvm-libtool-darwin-18 /usr/local/bin/libtool
+          sudo ln -sf /usr/bin/llvm-ar-18 /usr/local/bin/ar
+          sudo ln -sf /usr/bin/llvm-ranlib-18 /usr/local/bin/ranlib
           pip3 install --break-system-packages lief
           GH="github.com"
           SDK_REPO="theos/sdks.git"
@@ -99,6 +103,8 @@ jobs:
             cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_OSX_SYSROOT="$SDK_DIR" \
               -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+              -DCMAKE_AR=/usr/bin/llvm-ar-18 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-18 \
+              -DCMAKE_INSTALL_NAME_TOOL=/usr/bin/llvm-install-name-tool-18 \
               -DCMAKE_C_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
               -DCMAKE_CXX_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
               -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
@@ -123,6 +129,44 @@ jobs:
               -framework GameController -framework IOSurface -framework Metal \
               -framework QuartzCore -framework UIKit -framework UniformTypeIdentifiers
           done
+
+          cat << 'EOF' > fix.c
+          typedef void* id; typedef void* Class; typedef void* SEL; typedef void* Method; typedef void* IMP;
+          extern Class objc_getClass(const char *name); extern SEL sel_registerName(const char *str);
+          extern Method class_getInstanceMethod(Class cls, SEL name); extern IMP method_getImplementation(Method m);
+          extern IMP method_setImplementation(Method m, IMP imp); extern void objc_msgSend(void);
+          static void (*orig_makeKeyAndVisible)(id, SEL);
+          static void hook_makeKeyAndVisible(id self, SEL _cmd) {
+              id app = ((id (*)(id, SEL))objc_msgSend)(objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
+              id scenes = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("connectedScenes"));
+              id enumerator = ((id (*)(id, SEL))objc_msgSend)(scenes, sel_registerName("objectEnumerator"));
+              id scene; Class wsClass = objc_getClass("UIWindowScene");
+              while ((scene = ((id (*)(id, SEL))objc_msgSend)(enumerator, sel_registerName("nextObject")))) {
+                  if (((_Bool (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
+                      ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("setWindowScene:"), scene); break;
+                  }
+              }
+              orig_makeKeyAndVisible(self, _cmd);
+          }
+          __attribute__((constructor)) static void init_fix(void) {
+              Class winClass = objc_getClass("UIWindow");
+              Method m = class_getInstanceMethod(winClass, sel_registerName("makeKeyAndVisible"));
+              if (m) { orig_makeKeyAndVisible = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)hook_makeKeyAndVisible); }
+          }
+          EOF
+          clang-18 -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o "$APP_DIR/Frameworks/SceneFix.dylib" -fuse-ld=lld
+
+          python3 - "$APP_DIR/MW2" "$APP_DIR/Info.plist" << 'PY'
+          import lief, plistlib, sys
+          fat = lief.MachO.parse(sys.argv[1])
+          for b in fat: b.add_library("@executable_path/Frameworks/SceneFix.dylib")
+          fat.write(sys.argv[1])
+          with open(sys.argv[2], "rb") as f: d = plistlib.load(f)
+          d["UIApplicationSceneManifest"] = {"UIApplicationSupportsMultipleScenes": False, "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [{"UISceneConfigurationName": "Default Configuration"}]}}
+          d["UIFileSharingEnabled"] = True
+          d["LSSupportsOpeningDocumentsInPlace"] = True
+          with open(sys.argv[2], "wb") as f: plistlib.dump(d, f)
+          PY
 
           cd unpacked && zip -qr ../MW2-TU6.ipa Payload && cd ..
           mkdir -p tu6_patch
