@@ -34,13 +34,12 @@ jobs:
         run: |
           mkdir -p mw2/tu0 tu6_dir
           python3 - << 'PY'
-          import urllib.request, json, sys, re
+          import urllib.request, sys, re
           xu = "xboxunity.net"
           req = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdateInfo.php?titleid=41560817", headers={"User-Agent": "Mozilla/5.0"})
           raw = urllib.request.urlopen(req, timeout=30).read().decode()
           m = re.search(r'"TitleUpdateID"\s*:\s*"?(\d+)"?[^}]*?"Version"\s*:\s*"?6"?', raw) or re.search(r'"Version"\s*:\s*"?6"?[^}]*?"TitleUpdateID"\s*:\s*"?(\d+)"?', raw)
           tid = m.group(1) if m else None
-          print("TU6 ID:", tid)
           if not tid: sys.exit(1)
           dl = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdate.php?tuid={tid}", headers={"User-Agent": "Mozilla/5.0"})
           open("tu6_dir/tu6.bin", "wb").write(urllib.request.urlopen(dl, timeout=60).read())
@@ -75,9 +74,10 @@ jobs:
           for t in sp mp; do
             NAME="MW2${t^^}"; B="build-ios-$t"
             cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.5 -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_C_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_OBJC_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_OBJCXX_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_AR=/usr/bin/llvm-ar-18 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-18 -DCMAKE_INSTALL_NAME_TOOL=/usr/bin/llvm-install-name-tool-18 -DCMAKE_C_FLAGS="-mcpu=apple-m1" -DCMAKE_CXX_FLAGS="-mcpu=apple-m1" -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" -DMW2_TITLE=$t -DMW2_VERSION=tu6 -DMW2_ONLINE=lan -DMW2_DIAGNOSTICS=OFF -DMW2_MOLTENVK="$MVK" -DFETCHCONTENT_SOURCE_DIR_SDL3="$(pwd)/build/_deps/sdl3-src" -DFETCHCONTENT_SOURCE_DIR_FFMPEG_XMA="$(pwd)/build/_deps/ffmpeg_xma-src" -DFETCHCONTENT_SOURCE_DIR_IMGUI="$(pwd)/build/_deps/imgui-src"
-            cmake --build "$B" --target mw2_ios -j$(nproc)
+            cmake --build "$B" --target mw2_ios -j2
             ARCH=$(grep -v "libSDL3.a" "$B/ios/archives.txt" | tr '\n' ' ')
             clang++-18 -target arm64-apple-ios16.5 -isysroot "$SDK" -fuse-ld=lld -dynamiclib -o "$APP/Frameworks/$NAME.framework/$NAME" -install_name "@rpath/$NAME.framework/$NAME" -Wl,-rpath,@loader_path/.. -Wl,-u,_mw2_ios_run -Wl,-exported_symbol,_mw2_ios_run -Wl,-exported_symbol,_vkGetInstanceProcAddr -Wl,-dead_strip $ARCH -F "$APP/Frameworks" -framework SDL3 -liconv -framework AudioToolbox -framework AVFoundation -framework AVFAudio -framework CoreAudio -framework CoreBluetooth -framework CoreFoundation -framework CoreGraphics -framework CoreHaptics -framework CoreMedia -framework CoreMotion -framework CoreVideo -framework Foundation -framework GameController -framework IOSurface -framework Metal -framework QuartzCore -framework UIKit -framework UniformTypeIdentifiers
+            rm -rf "$B"
           done
           cd unpacked && zip -qr ../MW2-TU6.ipa Payload && cd ..
           mkdir -p tu6_patch && cp -f mw2/default.xex mw2/default_mp.xex mw2/update/*.ff tu6_patch/
