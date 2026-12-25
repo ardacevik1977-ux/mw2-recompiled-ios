@@ -36,10 +36,20 @@ jobs:
           python3 - << 'PY'
           import urllib.request, json, sys
           xu = "xboxunity.net"
-          req = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleList.php?search=41560817", headers={"User-Agent": "Mozilla/5.0"})
-          data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
-          items = data.get("Items", data) if isinstance(data, dict) else data
-          tid = next((u["TitleUpdateID"] for i in items if str(i.get("TitleID","")).upper()=="41560817" for m in i.get("MediaIDS",[]) for u in m.get("Updates",[]) if str(u.get("Version"))=="6"), None)
+          tid = None
+          for url in [f"http://{xu}/Resources/Lib/TitleList.php?search=41560817", f"http://{xu}/Resources/Lib/TitleUpdateInfo.php?titleid=41560817"]:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                  data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+                  items = data.get("Items", data) if isinstance(data, dict) else [data]
+                  for i in items:
+                      if str(i.get("TitleID","")).upper()=="41560817" or "MediaIDS" in i:
+                          for m in i.get("MediaIDS",[]):
+                              for u in m.get("Updates",[]):
+                                  if str(u.get("Version"))=="6": tid = u["TitleUpdateID"]
+              except Exception as e: print(e)
+              if tid: break
+          print("TU6 ID:", tid)
           if not tid: sys.exit(1)
           dl = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdate.php?tuid={tid}", headers={"User-Agent": "Mozilla/5.0"})
           open("tu6_dir/tu6.bin", "wb").write(urllib.request.urlopen(dl, timeout=60).read())
