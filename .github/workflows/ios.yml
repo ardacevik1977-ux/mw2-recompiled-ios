@@ -22,6 +22,12 @@ jobs:
           sudo ln -sf /usr/bin/llvm-libtool-darwin-18 /usr/local/bin/libtool
           sudo ln -sf /usr/bin/llvm-ar-18 /usr/local/bin/ar
           sudo ln -sf /usr/bin/llvm-ranlib-18 /usr/local/bin/ranlib
+          sudo tee /usr/local/bin/xcrun > /dev/null << 'XCR'
+          #!/bin/sh
+          while [ "$1" = "-sdk" ] || [ "$1" = "iphoneos" ]; do shift; done
+          exec "$@"
+          XCR
+          sudo chmod +x /usr/local/bin/xcrun
           pip3 install --break-system-packages lief
           GH="github.com"; REPO="theos/sdks.git"
           git clone --depth 1 "https://${GH}/${REPO}" ../sdks
