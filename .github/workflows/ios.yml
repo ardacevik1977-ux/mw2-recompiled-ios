@@ -17,7 +17,7 @@ jobs:
 
       - name: Araclari ve iOS SDK Kur
         run: |
-          sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 curl unzip zip python3-pip git
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 curl unzip zip python3-pip git libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libvulkan-dev pkg-config
           pip3 install --break-system-packages lief
           GH="github.com"
           SDK_REPO="theos/sdks.git"
