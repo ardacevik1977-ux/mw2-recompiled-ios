@@ -6,6 +6,9 @@ on:
     branches:
       - ios-port
 
+permissions:
+  contents: write
+
 jobs:
   patch-ipa:
     runs-on: ubuntu-latest
@@ -50,10 +53,11 @@ jobs:
           for b in fat: b.add_library("@executable_path/Frameworks/SceneFix.dylib")
           fat.write(sys.argv[1])
           PY
-          cd unpacked && zip -qr ../MW2-TU6-Fixed.ipa Payload && cd ..
+          cd unpacked && zip -qry ../MW2-TU6-Fixed.ipa Payload && cd ..
 
-      - name: Yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: MW2-TU6-Fixed
-          path: MW2-TU6-Fixed.ipa
+      - name: Direkt IPA Yayinla
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete mw2-tu6-fixed --yes || true
+          gh release create mw2-tu6-fixed MW2-TU6-Fixed.ipa --title "MW2 TU6 Fixed" --notes "Ready IPA"
