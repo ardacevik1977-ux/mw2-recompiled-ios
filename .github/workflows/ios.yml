@@ -15,7 +15,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Araclari ve iOS SDK Kur
+      - name: Araclari Kur
         run: |
           sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-18 lld-18 llvm-18 curl unzip zip python3-pip git libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libvulkan-dev pkg-config
           sudo ln -sf /usr/bin/llvm-install-name-tool-18 /usr/local/bin/install_name_tool
@@ -23,158 +23,69 @@ jobs:
           sudo ln -sf /usr/bin/llvm-ar-18 /usr/local/bin/ar
           sudo ln -sf /usr/bin/llvm-ranlib-18 /usr/local/bin/ranlib
           pip3 install --break-system-packages lief
-          GH="github.com"
-          SDK_REPO="theos/sdks.git"
-          git clone --depth 1 "https://${GH}/${SDK_REPO}" ../sdks
-
-      - name: Resmi MoltenVK-all Indir
-        run: |
+          GH="github.com"; REPO="theos/sdks.git"
+          git clone --depth 1 "https://${GH}/${REPO}" ../sdks
           mkdir -p ../deps/moltenvk
-          GH="github.com"
-          MVK_PATH="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
-          curl -fL "https://${GH}/${MVK_PATH}" -o MoltenVK-all.tar
+          MVK="KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar"
+          curl -fL "https://${GH}/${MVK}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-      - name: Base XEX ve Gercek TU6 Indir
+      - name: TU6 Indir ve Derle
         run: |
           mkdir -p mw2/tu0 tu6_dir
           python3 - << 'PY'
           import urllib.request, json, sys
           xu = "xboxunity.net"
           req = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleList.php?search=41560817", headers={"User-Agent": "Mozilla/5.0"})
-          raw = urllib.request.urlopen(req, timeout=30).read().decode()
-          data = json.loads(raw)
+          data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
           items = data.get("Items", data) if isinstance(data, dict) else data
-          tid = None
-          for item in items:
-              if str(item.get("TitleID", "")).upper() == "41560817":
-                  for m in item.get("MediaIDS", []):
-                      for u in m.get("Updates", []):
-                          if str(u.get("Version")) == "6":
-                              tid = u["TitleUpdateID"]
-                              break
-          if not tid:
-              req2 = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdateInfo.php?titleid=41560817", headers={"User-Agent": "Mozilla/5.0"})
-              d2 = json.loads(urllib.request.urlopen(req2, timeout=30).read().decode())
-              for m in d2.get("MediaIDS", []):
-                  for u in m.get("Updates", []):
-                      if str(u.get("Version")) == "6":
-                          tid = u["TitleUpdateID"]
-                          break
-          print("Bulunan Gercek TU6 ID:", tid)
-          if not tid:
-              sys.exit(1)
+          tid = next((u["TitleUpdateID"] for i in items if str(i.get("TitleID","")).upper()=="41560817" for m in i.get("MediaIDS",[]) for u in m.get("Updates",[]) if str(u.get("Version"))=="6"), None)
+          if not tid: sys.exit(1)
           dl = urllib.request.Request(f"http://{xu}/Resources/Lib/TitleUpdate.php?tuid={tid}", headers={"User-Agent": "Mozilla/5.0"})
-          content = urllib.request.urlopen(dl, timeout=60).read()
-          with open("tu6_dir/tu6.bin", "wb") as f:
-              f.write(content)
-          print("TU6 indirildi, boyut:", len(content))
+          open("tu6_dir/tu6.bin", "wb").write(urllib.request.urlopen(dl, timeout=60).read())
           PY
-
           if [ -f default.xex ] && [ -f default_mp.xex ]; then
             cp -f default.xex default_mp.xex mw2/tu0/
           else
-            S3="s3-hcm5-r1.longvan.net"
-            S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
-            curl -fL "https://${S3}/${S3_PATH}" -o game.zip
-            unzip -q game.zip -d extracted_iso
-            ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
-            mv "$ISO_FILE" game.iso
-            rm -rf game.zip extracted_iso
-            python3 tools/xdvdfs.py game.iso mw2/tu0 default.xex default_mp.xex
-            rm -f game.iso
+            S3="s3-hcm5-r1.longvan.net"; P3="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+            curl -fL "https://${S3}/${P3}" -o game.zip && unzip -q game.zip -d ext
+            ISO=$(find ext -name "*.iso" | head -n 1)
+            python3 tools/xdvdfs.py "$ISO" mw2/tu0 default.xex default_mp.xex
+            rm -rf game.zip ext
           fi
-
-      - name: Xbox Kodlarini Donustur (TU6 Recompile)
-        run: |
-          TU_PKG="$(pwd)/tu6_dir/tu6.bin"
           chmod +x build.sh
-          TITLE=sp VERSION=tu6 TU="$TU_PKG" ./build.sh
-          TITLE=mp VERSION=tu6 TU="$TU_PKG" ./build.sh
-
-      - name: Mevcut IPA Icindeki Motoru TU6 Ile Guncelle
-        run: |
-          SDK_DIR=$(find ../sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
-          MVK_DIR="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
-          OLD_IPA=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
-          unzip -q "$OLD_IPA" -d unpacked
-          APP_DIR=$(find unpacked/Payload -maxdepth 1 -name "*.app" | head -n 1)
-
-          for t in sp mp; do
-            NAME="MW2${t^^}"
-            BUILD="build-ios-$t"
-            cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK_DIR" \
-              -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.5 \
-              -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
-              -DCMAKE_C_COMPILER_TARGET=arm64-apple-ios16.5 \
-              -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-ios16.5 \
-              -DCMAKE_OBJC_COMPILER_TARGET=arm64-apple-ios16.5 \
-              -DCMAKE_OBJCXX_COMPILER_TARGET=arm64-apple-ios16.5 \
-              -DCMAKE_AR=/usr/bin/llvm-ar-18 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-18 \
-              -DCMAKE_INSTALL_NAME_TOOL=/usr/bin/llvm-install-name-tool-18 \
-              -DCMAKE_C_FLAGS="-mcpu=apple-m1" \
-              -DCMAKE_CXX_FLAGS="-mcpu=apple-m1" \
-              -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
-              -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" \
-              -DMW2_TITLE=$t -DMW2_VERSION=tu6 -DMW2_ONLINE=lan -DMW2_DIAGNOSTICS=OFF \
-              -DMW2_MOLTENVK="$MVK_DIR" \
-              -DFETCHCONTENT_SOURCE_DIR_SDL3="$(pwd)/build/_deps/sdl3-src" \
-              -DFETCHCONTENT_SOURCE_DIR_FFMPEG_XMA="$(pwd)/build/_deps/ffmpeg_xma-src" \
-              -DFETCHCONTENT_SOURCE_DIR_IMGUI="$(pwd)/build/_deps/imgui-src"
-            cmake --build "$BUILD" --target mw2_ios -j$(nproc)
-            ARCHIVES=$(grep -v "libSDL3.a" "$BUILD/ios/archives.txt" | tr '\n' ' ')
-            clang++-18 -target arm64-apple-ios16.5 -isysroot "$SDK_DIR" -fuse-ld=lld -dynamiclib \
-              -o "$APP_DIR/Frameworks/$NAME.framework/$NAME" \
-              -install_name "@rpath/$NAME.framework/$NAME" -Wl,-rpath,@loader_path/.. \
-              -Wl,-u,_mw2_ios_run -Wl,-exported_symbol,_mw2_ios_run \
-              -Wl,-exported_symbol,_vkGetInstanceProcAddr -Wl,-dead_strip \
-              $ARCHIVES -F "$APP_DIR/Frameworks" -framework SDL3 -liconv \
-              -framework AudioToolbox -framework AVFoundation -framework AVFAudio \
-              -framework CoreAudio -framework CoreBluetooth -framework CoreFoundation \
-              -framework CoreGraphics -framework CoreHaptics -framework CoreMedia \
-              -framework CoreMotion -framework CoreVideo -framework Foundation \
-              -framework GameController -framework IOSurface -framework Metal \
-              -framework QuartzCore -framework UIKit -framework UniformTypeIdentifiers
-          done
-
-          cat << 'EOF' > fix.c
-          typedef void* id; typedef void* Class; typedef void* SEL; typedef void* Method; typedef void* IMP;
-          extern Class objc_getClass(const char *name); extern SEL sel_registerName(const char *str);
-          extern Method class_getInstanceMethod(Class cls, SEL name); extern IMP method_getImplementation(Method m);
-          extern IMP method_setImplementation(Method m, IMP imp); extern void objc_msgSend(void);
-          static void (*orig_makeKeyAndVisible)(id, SEL);
-          static void hook_makeKeyAndVisible(id self, SEL _cmd) {
-              id app = ((id (*)(id, SEL))objc_msgSend)(objc_getClass("UIApplication"), sel_registerName("sharedApplication"));
-              id scenes = ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("connectedScenes"));
-              id enumerator = ((id (*)(id, SEL))objc_msgSend)(scenes, sel_registerName("objectEnumerator"));
-              id scene; Class wsClass = objc_getClass("UIWindowScene");
-              while ((scene = ((id (*)(id, SEL))objc_msgSend)(enumerator, sel_registerName("nextObject")))) {
-                  if (((_Bool (*)(id, SEL, Class))objc_msgSend)(scene, sel_registerName("isKindOfClass:"), wsClass)) {
-                      ((void (*)(id, SEL, id))objc_msgSend)(self, sel_registerName("setWindowScene:"), scene); break;
-                  }
-              }
-              orig_makeKeyAndVisible(self, _cmd);
-          }
-          __attribute__((constructor)) static void init_fix(void) {
-              Class winClass = objc_getClass("UIWindow");
-              Method m = class_getInstanceMethod(winClass, sel_registerName("makeKeyAndVisible"));
-              if (m) { orig_makeKeyAndVisible = (void (*)(id, SEL))method_getImplementation(m); method_setImplementation(m, (IMP)hook_makeKeyAndVisible); }
-          }
-          EOF
-          clang-18 -target arm64-apple-ios15.0 -dynamiclib -nodefaultlibs -Wl,-undefined,dynamic_lookup fix.c -o "$APP_DIR/Frameworks/SceneFix.dylib" -fuse-ld=lld
-
-          python3 - "$APP_DIR/MW2" "$APP_DIR/Info.plist" << 'PY'
-          import lief, plistlib, sys
-          fat = lief.MachO.parse(sys.argv[1])
-          for b in fat: b.add_library("@executable_path/Frameworks/SceneFix.dylib")
-          fat.write(sys.argv[1])
-          with open(sys.argv[2], "rb") as f: d = plistlib.load(f)
-          d["UIApplicationSceneManifest"] = {"UIApplicationSupportsMultipleScenes": False, "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [{"UISceneConfigurationName": "Default Configuration"}]}}
-          d["UIFileSharingEnabled"] = True
-          d["LSSupportsOpeningDocumentsInPlace"] = True
-          with open(sys.argv[2], "wb") as f: plistlib.dump(d, f)
+          TITLE=sp VERSION=tu6 TU="$(pwd)/tu6_dir/tu6.bin" ./build.sh
+          TITLE=mp VERSION=tu6 TU="$(pwd)/tu6_dir/tu6.bin" ./build.sh
+          python3 - << 'PY'
+          import glob, re
+          for p in glob.glob("ppc/*.cpp") + glob.glob("ppc_mp/*.cpp"):
+              txt = open(p).read()
+              nt = re.sub(r'__attribute__\(\(alias\("([^"]+)"\)\)\)\s*PPC_WEAK_FUNC\(([^)]+)\);', r'PPC_WEAK_FUNC(\2) { \1(ctx, base); }', txt)
+              if nt != txt: open(p, "w").write(nt)
           PY
 
+      - name: IPA Paketle
+        run: |
+          SDK=$(find ../sdks -maxdepth 1 -name "iPhoneOS*.sdk" | sort -V | tail -n 1)
+          MVK="$(cd ../deps/moltenvk/MoltenVK/MoltenVK && pwd)"
+          OLD_IPA=$(find . -maxdepth 2 -name "*.ipa" | head -n 1)
+          unzip -q "$OLD_IPA" -d unpacked
+          APP=$(find unpacked/Payload -maxdepth 1 -name "*.app" | head -n 1)
+          for t in sp mp; do
+            NAME="MW2${t^^}"; B="build-ios-$t"
+            cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.5 -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_C_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_OBJC_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_OBJCXX_COMPILER_TARGET=arm64-apple-ios16.5 -DCMAKE_AR=/usr/bin/llvm-ar-18 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-18 -DCMAKE_INSTALL_NAME_TOOL=/usr/bin/llvm-install-name-tool-18 -DCMAKE_C_FLAGS="-mcpu=apple-m1" -DCMAKE_CXX_FLAGS="-mcpu=apple-m1" -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" -DMW2_TITLE=$t -DMW2_VERSION=tu6 -DMW2_ONLINE=lan -DMW2_DIAGNOSTICS=OFF -DMW2_MOLTENVK="$MVK" -DFETCHCONTENT_SOURCE_DIR_SDL3="$(pwd)/build/_deps/sdl3-src" -DFETCHCONTENT_SOURCE_DIR_FFMPEG_XMA="$(pwd)/build/_deps/ffmpeg_xma-src" -DFETCHCONTENT_SOURCE_DIR_IMGUI="$(pwd)/build/_deps/imgui-src"
+            cmake --build "$B" --target mw2_ios -j$(nproc)
+            ARCH=$(grep -v "libSDL3.a" "$B/ios/archives.txt" | tr '\n' ' ')
+            clang++-18 -target arm64-apple-ios16.5 -isysroot "$SDK" -fuse-ld=lld -dynamiclib -o "$APP/Frameworks/$NAME.framework/$NAME" -install_name "@rpath/$NAME.framework/$NAME" -Wl,-rpath,@loader_path/.. -Wl,-u,_mw2_ios_run -Wl,-exported_symbol,_mw2_ios_run -Wl,-exported_symbol,_vkGetInstanceProcAddr -Wl,-dead_strip $ARCH -F "$APP/Frameworks" -framework SDL3 -liconv -framework AudioToolbox -framework AVFoundation -framework AVFAudio -framework CoreAudio -framework CoreBluetooth -framework CoreFoundation -framework CoreGraphics -framework CoreHaptics -framework CoreMedia -framework CoreMotion -framework CoreVideo -framework Foundation -framework GameController -framework IOSurface -framework Metal -framework QuartzCore -framework UIKit -framework UniformTypeIdentifiers
+          done
           cd unpacked && zip -qr ../MW2-TU6.ipa Payload && cd ..
-          mkdir -p tu6_patch
+          mkdir -p tu6_patch && cp -f mw2/default.xex mw2/default_mp.xex mw2/update/*.ff tu6_patch/
+          zip -r TU6-Patch.zip tu6_patch
+
+      - name: Dosyalari Yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MW2-TU6-Paket
+          path: |
+            MW2-TU6.ipa
+            TU6-Patch.zip
