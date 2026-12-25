@@ -62,6 +62,23 @@ jobs:
               txt = open(p).read()
               nt = re.sub(r'__attribute__\(\(alias\("([^"]+)"\)\)\)\s*PPC_WEAK_FUNC\(([^)]+)\);', r'PPC_WEAK_FUNC(\2) { \1(ctx, base); }', txt)
               if nt != txt: open(p, "w").write(nt)
+          shim = '''#include <atomic>
+          namespace std {
+          template<typename T> struct atomic_ref {
+              T* ptr;
+              explicit atomic_ref(T& r) noexcept : ptr(&r) {}
+              T load(memory_order m = memory_order_seq_cst) const noexcept { return __atomic_load_n(ptr, (int)m); }
+              void store(T v, memory_order m = memory_order_seq_cst) const noexcept { __atomic_store_n(ptr, v, (int)m); }
+              T exchange(T v, memory_order m = memory_order_seq_cst) const noexcept { return __atomic_exchange_n(ptr, v, (int)m); }
+              bool compare_exchange_weak(T& e, T d, memory_order s = memory_order_seq_cst, memory_order f = memory_order_seq_cst) const noexcept { return __atomic_compare_exchange_n(ptr, &e, d, true, (int)s, (int)f); }
+              bool compare_exchange_strong(T& e, T d, memory_order s = memory_order_seq_cst, memory_order f = memory_order_seq_cst) const noexcept { return __atomic_compare_exchange_n(ptr, &e, d, false, (int)s, (int)f); }
+              T fetch_add(T v, memory_order m = memory_order_seq_cst) const noexcept { return __atomic_fetch_add(ptr, v, (int)m); }
+              T fetch_sub(T v, memory_order m = memory_order_seq_cst) const noexcept { return __atomic_fetch_sub(ptr, v, (int)m); }
+          };
+          }
+          '''
+          s = open("runtime/kernel/sync.cpp").read()
+          open("runtime/kernel/sync.cpp", "w").write(shim + s)
           PY
 
       - name: IPA Paketle
