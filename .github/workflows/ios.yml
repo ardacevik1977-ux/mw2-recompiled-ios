@@ -35,10 +35,9 @@ jobs:
           curl -fL "https://${GH}/${MVK_PATH}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-      - name: Base XEX Hazirla ve TU6 Indir (3 MB)
+      - name: Base XEX ve Gercek TU6 Indir
         run: |
           mkdir -p mw2/tu0 tu6_dir
-          cp -f default.xex default_mp.xex mw2/tu0/
           python3 - << 'PY'
           import urllib.request, json, sys
           xu = "xboxunity.net"
@@ -72,6 +71,20 @@ jobs:
           print("TU6 indirildi, boyut:", len(content))
           PY
 
+          if [ -f default.xex ] && [ -f default_mp.xex ]; then
+            cp -f default.xex default_mp.xex mw2/tu0/
+          else
+            S3="s3-hcm5-r1.longvan.net"
+            S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
+            curl -fL "https://${S3}/${S3_PATH}" -o game.zip
+            unzip -q game.zip -d extracted_iso
+            ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
+            mv "$ISO_FILE" game.iso
+            rm -rf game.zip extracted_iso
+            python3 tools/xdvdfs.py game.iso mw2/tu0 default.xex default_mp.xex
+            rm -f game.iso
+          fi
+
       - name: Xbox Kodlarini Donustur (TU6 Recompile)
         run: |
           TU_PKG="$(pwd)/tu6_dir/tu6.bin"
@@ -91,12 +104,17 @@ jobs:
             NAME="MW2${t^^}"
             BUILD="build-ios-$t"
             cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_OSX_SYSROOT="$SDK_DIR" \
+              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK_DIR" \
+              -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.5 \
               -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+              -DCMAKE_C_COMPILER_TARGET=arm64-apple-ios16.5 \
+              -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-ios16.5 \
+              -DCMAKE_OBJC_COMPILER_TARGET=arm64-apple-ios16.5 \
+              -DCMAKE_OBJCXX_COMPILER_TARGET=arm64-apple-ios16.5 \
               -DCMAKE_AR=/usr/bin/llvm-ar-18 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-18 \
               -DCMAKE_INSTALL_NAME_TOOL=/usr/bin/llvm-install-name-tool-18 \
-              -DCMAKE_C_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
-              -DCMAKE_CXX_FLAGS="-target arm64-apple-ios18.0 -mcpu=apple-m1" \
+              -DCMAKE_C_FLAGS="-mcpu=apple-m1" \
+              -DCMAKE_CXX_FLAGS="-mcpu=apple-m1" \
               -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
               -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld" \
               -DMW2_TITLE=$t -DMW2_VERSION=tu6 -DMW2_ONLINE=lan -DMW2_DIAGNOSTICS=OFF \
@@ -106,7 +124,7 @@ jobs:
               -DFETCHCONTENT_SOURCE_DIR_IMGUI="$(pwd)/build/_deps/imgui-src"
             cmake --build "$BUILD" --target mw2_ios -j$(nproc)
             ARCHIVES=$(grep -v "libSDL3.a" "$BUILD/ios/archives.txt" | tr '\n' ' ')
-            clang++-18 -target arm64-apple-ios18.0 -isysroot "$SDK_DIR" -fuse-ld=lld -dynamiclib \
+            clang++-18 -target arm64-apple-ios16.5 -isysroot "$SDK_DIR" -fuse-ld=lld -dynamiclib \
               -o "$APP_DIR/Frameworks/$NAME.framework/$NAME" \
               -install_name "@rpath/$NAME.framework/$NAME" -Wl,-rpath,@loader_path/.. \
               -Wl,-u,_mw2_ios_run -Wl,-exported_symbol,_mw2_ios_run \
@@ -160,13 +178,3 @@ jobs:
 
           cd unpacked && zip -qr ../MW2-TU6.ipa Payload && cd ..
           mkdir -p tu6_patch
-          cp -f mw2/default.xex mw2/default_mp.xex mw2/update/*.ff tu6_patch/
-          zip -r TU6-Patch.zip tu6_patch
-
-      - name: Dosyalari Yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: MW2-TU6-Paket
-          path: |
-            MW2-TU6.ipa
-            TU6-Patch.zip
