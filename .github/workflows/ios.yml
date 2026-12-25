@@ -35,9 +35,10 @@ jobs:
           curl -fL "https://${GH}/${MVK_PATH}" -o MoltenVK-all.tar
           tar -xf MoltenVK-all.tar -C ../deps/moltenvk
 
-      - name: Base XEX ve Gercek TU6 Indir
+      - name: Base XEX Hazirla ve TU6 Indir (3 MB)
         run: |
           mkdir -p mw2/tu0 tu6_dir
+          cp -f default.xex default_mp.xex mw2/tu0/
           python3 - << 'PY'
           import urllib.request, json, sys
           xu = "xboxunity.net"
@@ -70,17 +71,6 @@ jobs:
               f.write(content)
           print("TU6 indirildi, boyut:", len(content))
           PY
-          ls -lh tu6_dir/tu6.bin
-
-          S3="s3-hcm5-r1.longvan.net"
-          S3_PATH="xbox-360/Call%20of%20Duty%20-%20Modern%20Warfare%202%20%28USA%20Europe%29.zip"
-          curl -fL "https://${S3}/${S3_PATH}" -o game.zip
-          unzip -q game.zip -d extracted_iso
-          ISO_FILE=$(find extracted_iso -name "*.iso" | head -n 1)
-          mv "$ISO_FILE" game.iso
-          rm -rf game.zip extracted_iso
-          python3 tools/xdvdfs.py game.iso mw2/tu0 default.xex default_mp.xex
-          rm -f game.iso
 
       - name: Xbox Kodlarini Donustur (TU6 Recompile)
         run: |
